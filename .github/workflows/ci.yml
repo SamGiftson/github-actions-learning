@@ -1,5 +1,5 @@
 
-name: Basic CI Pipeline
+name: Python CI Pipeline
 
 on:
   push:
@@ -10,21 +10,17 @@ on:
       - main
 
 jobs:
-  check-code:
+  test:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download repository code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Display a message
-        run: echo "CI pipeline started successfully!"
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
-      - name: Check the runner
-        run: |
-          echo "Operating system:"
-          uname -a
-          echo "Current directory:"
-          pwd
-          echo "Files in the workspace:"
-          ls -la
+      - name: Run automated tests
+        run: python -m unittest discover -v
