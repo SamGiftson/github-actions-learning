@@ -1,0 +1,30 @@
+
+name: Basic CI Pipeline
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  check-code:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download repository code
+        uses: actions/checkout@v4
+
+      - name: Display a message
+        run: echo "CI pipeline started successfully!"
+
+      - name: Check the runner
+        run: |
+          echo "Operating system:"
+          uname -a
+          echo "Current directory:"
+          pwd
+          echo "Files in the workspace:"
+          ls -la
