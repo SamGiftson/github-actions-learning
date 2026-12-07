@@ -29,8 +29,12 @@ jobs:
         run: echo "Application environment is $APP_ENV"
 
       - name: Read Secret
-        run: echo "Hello ${{ secrets.MY_NAME }}"
-
-
+        run: |
+          echo "Hello ${{ secrets.MY_NAME }}"
+          echo "My App Version is ${{ secrets.APP_VERSION }}"
+          echo "My company name is $COMPANY_NAME"
+        env:
+          COMPANY_NAME: ${{ secrets.COMPANY_NAME }}
+      
       - name: Run automated tests
         run: python -m unittest discover -v
