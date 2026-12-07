@@ -13,6 +13,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
+    env:
+      APP_ENV: development
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -21,6 +24,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Display environment
+        run: echo "Application environment is $APP_ENV"
 
       - name: Run automated tests
         run: python -m unittest discover -v
