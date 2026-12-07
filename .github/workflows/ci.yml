@@ -28,5 +28,9 @@ jobs:
       - name: Display environment
         run: echo "Application environment is $APP_ENV"
 
+      - name: Read Secret
+        run: echo "Hello ${{ secrets.MY_NAME }}"
+
+
       - name: Run automated tests
         run: python -m unittest discover -v
