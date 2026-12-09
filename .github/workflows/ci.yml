@@ -50,5 +50,5 @@ jobs:
           context: .
           push: true
           tags: |
-            YOUR_DOCKERHUB_USERNAME/github-actions-learning:latest
-            YOUR_DOCKERHUB_USERNAME/github-actions-learning:${{ github.sha }}
+            samgiftson/github-actions-learning:latest
+            samgiftson/github-actions-learning:${{ github.sha }}
