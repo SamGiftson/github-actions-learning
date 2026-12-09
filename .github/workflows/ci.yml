@@ -49,4 +49,4 @@ jobs:
         with:
           context: .
           push: true
-          tags: Samgiftson/github-actions-learning:latest
+          tags: samgiftson/github-actions-learning:latest
