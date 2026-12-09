@@ -25,16 +25,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Display environment
-        run: echo "Application environment is $APP_ENV"
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
 
-      - name: Read Secret
-        run: |
-          echo "Hello ${{ secrets.MY_NAME }}"
-          echo "My App Version is ${{ secrets.APP_VERSION }}"
-          echo "My company name is $COMPANY_NAME"
-        env:
-          COMPANY_NAME: ${{ secrets.COMPANY_NAME }}
-      
+      - name: Check code quality with Flake8
+        run: flake8 app.py test_app.py
+
       - name: Run automated tests
         run: python -m unittest discover -v
