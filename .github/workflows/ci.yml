@@ -69,3 +69,34 @@ jobs:
 
       - name: Wait for rollout
         run: kubectl rollout status deployment/github-actions-learning -n devops-demo --timeout=180s
+      - name: Post-Deployment Health Check
+        shell: powershell
+        run: |
+          $url = "http://localhost:8080/health"
+          $maxAttempts = 10
+          $delaySeconds = 5
+          $healthy = $false
+
+          for ($i = 1; $i -le $maxAttempts; $i++) {
+            try {
+              $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 5
+
+              if ($response.StatusCode -eq 200) {
+                Write-Host "Health check passed: HTTP $($response.StatusCode)"
+                Write-Host "Response: $($response.Content)"
+                $healthy = $true
+                break
+              }
+            }
+            catch {
+              Write-Host "Attempt $i failed: $($_.Exception.Message)"
+            }
+
+            if ($i -lt $maxAttempts) {
+              Start-Sleep -Seconds $delaySeconds
+            }
+          }
+
+          if (-not $healthy) {
+            throw "Post-deployment health check failed after $maxAttempts attempts."
+          }
