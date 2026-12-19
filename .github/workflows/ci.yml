@@ -69,6 +69,7 @@ jobs:
         env:
           IMAGE: samgiftson/github-actions-learning:${{ github.sha }}
         run: |
+          $ErrorActionPreference = "Continue"
           $namespace = "devops-demo"
           $deployment = "github-actions-learning"
           $container = "python-app"
