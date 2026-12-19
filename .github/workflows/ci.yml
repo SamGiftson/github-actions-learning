@@ -59,44 +59,123 @@ jobs:
     needs: test
     if: github.event_name == 'push'
     runs-on: self-hosted
+    concurrency:
+      group: minikube-deployment
+      cancel-in-progress: false
 
     steps:
-      - name: Verify Kubernetes connection
-        run: kubectl get nodes
-
-      - name: Update Kubernetes deployment
-        run: kubectl set image deployment/github-actions-learning python-app=samgiftson/github-actions-learning:${{ github.sha }} -n devops-demo
-
-      - name: Wait for rollout
-        run: kubectl rollout status deployment/github-actions-learning -n devops-demo --timeout=180s
-      - name: Post-Deployment Health Check
+      - name: Deploy, verify, and automatically roll back on failure
         shell: powershell
+        env:
+          IMAGE: samgiftson/github-actions-learning:${{ github.sha }}
         run: |
-          $url = "http://localhost:8080/health"
-          $maxAttempts = 10
-          $delaySeconds = 5
-          $healthy = $false
+          $ErrorActionPreference = "Stop"
+          $namespace = "devops-demo"
+          $deployment = "github-actions-learning"
+          $container = "python-app"
+          $serviceUrl = "http://github-actions-learning:5000/health"
+          $previousImage = $null
+          $deploymentUpdated = $false
 
-          for ($i = 1; $i -le $maxAttempts; $i++) {
-            try {
-              $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 5
+          try {
+            Write-Host "Checking Kubernetes connection..."
+            kubectl get nodes
+            if ($LASTEXITCODE -ne 0) {
+              throw "Cannot connect to Kubernetes."
+            }
 
-              if ($response.StatusCode -eq 200) {
-                Write-Host "Health check passed: HTTP $($response.StatusCode)"
-                Write-Host "Response: $($response.Content)"
+            Write-Host "Recording the current working image..."
+            $previousImage = kubectl get deployment $deployment -n $namespace -o jsonpath="{.spec.template.spec.containers[0].image}"
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($previousImage)) {
+              throw "Could not determine the previous image. Deployment aborted."
+            }
+
+            Write-Host "Previous image: $previousImage"
+            Write-Host "Deploying image: $env:IMAGE"
+
+            kubectl set image "deployment/$deployment" "$container=$env:IMAGE" -n $namespace
+            if ($LASTEXITCODE -ne 0) {
+              throw "Could not update the Deployment image."
+            }
+            $deploymentUpdated = $true
+
+            Write-Host "Waiting for the new rollout..."
+            kubectl rollout status "deployment/$deployment" -n $namespace --timeout=180s
+            if ($LASTEXITCODE -ne 0) {
+              throw "Deployment rollout failed or timed out."
+            }
+
+            $healthy = $false
+            for ($i = 1; $i -le 10; $i++) {
+              Write-Host "Health check attempt $i of 10"
+
+              $podName = "health-check-$env:GITHUB_RUN_ID-$i"
+              $healthOutput = kubectl run $podName --restart=Never --image=curlimages/curl:latest --namespace=$namespace --attach=true --rm=true --command -- curl -fsS --max-time 10 $serviceUrl 2>&1
+              $healthExitCode = $LASTEXITCODE
+              $healthOutput | ForEach-Object { Write-Host $_ }
+
+              if ($healthExitCode -eq 0) {
+                Write-Host "Application health check passed."
                 $healthy = $true
                 break
               }
-            }
-            catch {
-              Write-Host "Attempt $i failed: $($_.Exception.Message)"
+
+              if ($i -lt 10) {
+                Start-Sleep -Seconds 5
+              }
             }
 
-            if ($i -lt $maxAttempts) {
-              Start-Sleep -Seconds $delaySeconds
+            if (-not $healthy) {
+              throw "Post-deployment health check failed."
             }
+
+            Write-Host "Deployment and health verification succeeded."
           }
+          catch {
+            $failureMessage = $_.Exception.Message
+            Write-Host "Deployment failed: $failureMessage"
 
-          if (-not $healthy) {
-            throw "Post-deployment health check failed after $maxAttempts attempts."
+            if ($deploymentUpdated -and $previousImage) {
+              Write-Host "Restoring previous image: $previousImage"
+
+              kubectl set image "deployment/$deployment" "$container=$previousImage" -n $namespace
+              if ($LASTEXITCODE -ne 0) {
+                throw "Deployment failed and automatic rollback could not update the previous image. Manual intervention is required."
+              }
+
+              kubectl rollout status "deployment/$deployment" -n $namespace --timeout=180s
+              if ($LASTEXITCODE -ne 0) {
+                throw "Rollback was initiated, but the restored Deployment did not become ready. Manual intervention is required."
+              }
+
+              Write-Host "Previous image restored. Verifying application health..."
+
+              $rollbackHealthy = $false
+              for ($i = 1; $i -le 5; $i++) {
+                $podName = "rollback-health-$env:GITHUB_RUN_ID-$i"
+                $healthOutput = kubectl run $podName --restart=Never --image=curlimages/curl:latest --namespace=$namespace --attach=true --rm=true --command -- curl -fsS --max-time 10 $serviceUrl 2>&1
+                $healthExitCode = $LASTEXITCODE
+                $healthOutput | ForEach-Object { Write-Host $_ }
+
+                if ($healthExitCode -eq 0) {
+                  $rollbackHealthy = $true
+                  break
+                }
+
+                if ($i -lt 5) {
+                  Start-Sleep -Seconds 5
+                }
+              }
+
+              if (-not $rollbackHealthy) {
+                throw "Rollback restored the previous image, but the health check failed. Manual intervention is required."
+              }
+
+              Write-Host "Rollback successful. Previous application is healthy."
+            }
+            else {
+              Write-Host "No successful image update was recorded; automatic rollback was not attempted."
+            }
+
+            throw "Deployment failed. Recovery was attempted. Original failure: $failureMessage"
           }
